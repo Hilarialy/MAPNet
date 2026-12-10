@@ -7,7 +7,7 @@ Method: Top-K strong edges followed by GMM selection using BIC.
 
 Usage:
     python module_core_peripheral_role.py \
-        --cluster-file rpe1_go_unified.csv \
+        --cluster-file rpe1_rmco_cluster.txt \
         --edges-file rpe1_spr.edges \
         --out rpe1_roles.csv
 """
@@ -28,10 +28,22 @@ warnings.filterwarnings('ignore')
 # 1. Input data loading
 # ============================================================
 def load_data(cluster_file):
-    """Load cluster annotations."""
-    cluster_df = pd.read_csv(cluster_file)
+    """Load a tab-separated *_rmco_cluster.txt file."""
+    cluster_rows = []
+    with open(cluster_file, encoding='utf-8') as f:
+        for cluster_idx, line in enumerate(f):
+            genes = [
+                gene.strip()
+                for gene in line.rstrip('\n').split('\t')
+                if gene.strip()
+            ]
+            if genes:
+                cluster_rows.append({
+                    'cluster': cluster_idx,
+                    'target': ','.join(genes)
+                })
 
-    return cluster_df
+    return pd.DataFrame(cluster_rows, columns=['cluster', 'target'])
 
 
 # ============================================================
@@ -79,6 +91,7 @@ def identify_core_peripheral_components_gmm(
     perturb_df: pl.DataFrame,
     top_k_percentile: float = 40,
     min_core_connections: int = 3,
+    min_strong_edges: int = 5,
     max_gmm_components: int = 3,
 ):
     """
@@ -111,6 +124,8 @@ def identify_core_peripheral_components_gmm(
     min_core_connections : int
         Minimum number of strong connections required for a core gene. This
         is a connection-count guard rather than a weighted-degree threshold.
+    min_strong_edges : int
+        Minimum number of strongest edges retained per cluster.
     max_gmm_components : int
         Maximum number of GMM components. Two or three is recommended.
 
@@ -279,8 +294,8 @@ def identify_core_peripheral_components_gmm(
         # ----------------------------------------------------
         edges_pd['abs_weight'] = edges_pd['weight'].abs()
 
-        # Retain at least five edges
-        k = max(int(n_edges * top_k_percentile / 100), 5)
+        # Retain at least min_strong_edges edges
+        k = max(int(n_edges * top_k_percentile / 100), min_strong_edges)
         k = min(k, n_edges)
 
         strong_edges = edges_pd.nlargest(k, 'abs_weight')
@@ -464,9 +479,15 @@ def main():
     parser.add_argument('--cell', default='rpe1',
                         help="Cell line label, such as rpe1 or k562_gwps (default: rpe1)")
     parser.add_argument('--cluster-file', required=True,
-                        help="Path to the cluster annotation CSV")
+                        help="Path to the *_rmco_cluster.txt file")
     parser.add_argument('--edges-file', required=True,
                         help="Path to the network edge file")
+    parser.add_argument('--top-k', type=float, default=40,
+                        help="Percentage of strongest internal edges to retain (default: 40)")
+    parser.add_argument('--min-core-connections', type=int, default=3,
+                        help="Minimum strong connections required for a core call (default: 3)")
+    parser.add_argument('--min-edges', type=int, default=5,
+                        help="Minimum number of strongest edges retained per cluster (default: 5)")
     parser.add_argument('--out', default=None,
                         help="Output CSV path (default: <cell>_module_core_peripheral_roles.csv)")
     args = parser.parse_args()
@@ -481,8 +502,9 @@ def main():
     result_df = identify_core_peripheral_components_gmm(
         cluster_df=cluster_df,
         perturb_df=perturb_df,
-        top_k_percentile=40,      # Retain the strongest 40% of edges
-        min_core_connections=3,   # Require at least three strong connections
+        top_k_percentile=args.top_k,
+        min_core_connections=args.min_core_connections,
+        min_strong_edges=args.min_edges,
         max_gmm_components=2,     # Restrict the model to core/peripheral groups
     )
 

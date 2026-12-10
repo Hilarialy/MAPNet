@@ -38,28 +38,6 @@ The input `.h5ad` file should contain:
 - optionally, a per-perturbation cell-count column specified with
   `--cell_count_column`
 
-
-### Stage 1 outputs
-
-For a run with `--prefix rpe1 --top_n_edges 5`, the output directory contains:
-
-```text
-results/rpe1/
-├── rpe1_hvg.txt
-├── rpe1_pcor.edges          # or rpe1_spr.edges for Spearman
-├── rpe1_filter.edges
-├── rpe1_top5.edges
-├── rpe1_top5.cluster
-└── rpe1_top5.sort.cluster
-```
-
-- `*_hvg.txt`: selected highly variable genes
-- `*_pcor.edges` / `*_spr.edges`: raw pairwise correlation results
-- `*_filter.edges`: edges passing correlation and FDR thresholds
-- `*_top*.edges`: graph after retaining the strongest edges per node
-- `*_top*.cluster`: raw ClusterONE output
-- `*_top*.sort.cluster`: sorted ClusterONE modules
-
 ## Stage 2: Remove co-promoter genes
 
 `remove_co_promoter_upload.py` identifies perturbations whose network partners
@@ -92,30 +70,8 @@ python remove_co_promoter_upload.py \
 The default `--kd-threshold 0.7` requires residual expression below 70%,
 equivalent to a knockdown efficiency above 30%. A lower threshold is stricter.
 
-### Stage 2 outputs
-
-For a run with `--cell rpe1`, the output directory contains:
-
-```text
-results/rpe1/co_promoter_removal/
-├── <target>.csv
-├── ...
-├── rpe1_genehancer_spr_summary.tsv
-├── rpe1_co_promoter_genes.txt
-└── rpe1_rmco_cluster.txt
-```
-
-- `<target>.csv`: GeneHancer/SPR score matrix for one filtered-network target
-- `*_genehancer_spr_summary.tsv`: per-target scores and co-promoter decisions
-- `*_co_promoter_genes.txt`: selected co-promoter perturbation identifiers
-- `*_rmco_cluster.txt`: ClusterONE modules after removing co-promoters
-
-The retained modules in `*_rmco_cluster.txt` are used for downstream module
-annotation and for constructing the cluster annotation CSV required by
-Stage 3.
-
-
-
+Co-promoter removal writes `${outdir}/${cell}_rmco_cluster.txt`, which is used
+directly as the input to Stage 3.
 
 ## Stage 3: Assign core/peripheral roles
 
@@ -123,53 +79,16 @@ Stage 3.
 
 - a `*_rmco_cluster.txt` file containing one module per line, with target
   identifiers separated by tabs and no header row
-- a network edge file with four tab-separated columns:
+- a network edge file with four tab-separated columns and no header row:
   `source`, `target`, `correlation`, and `p_value`
 
-Module IDs are assigned from the 0-based line numbers in the cluster file,
-consistent with the `cluster` identifiers in `*_go_unified.csv`.
+Each module receives a 0-based identifier from its line number in the cluster
+file.
 
 ```bash
 python module_core_peripheral_role.py \
   --cell rpe1 \
-  --cluster-file network/rpe1/ghancer_spr_exact_20261105/rpe1_rmco_cluster.txt \
-  --edges-file network/rpe1/rpe1_spr.edges \
+  --cluster-file results/rpe1/co_promoter_removal/rpe1_rmco_cluster.txt \
+  --edges-file results/rpe1/rpe1_spr.edges \
   --out results/rpe1/rpe1_roles.csv
 ```
-
-### Role assignment
-
-For each module, the script:
-
-1. extracts edges whose two endpoints belong to the module;
-2. retains the strongest `--top-k` percent of internal edges, with at least
-   `--min-edges` edges;
-3. computes each gene's sum of absolute strong-edge weights;
-4. applies `log1p`, fits one- and two-component Gaussian mixture models, and
-   selects the component count by BIC;
-5. assigns the highest-mean component as `core`;
-6. requires at least `--min-core-connections` strong connections for a
-   `core` call.
-
-The role-assignment parameters can be changed from the command line:
-
-| Option | Description | Default |
-|---|---|---|
-| `--top-k` | Percentage of strongest internal edges retained | `40` |
-| `--min-core-connections` | Minimum strong connections for a `core` call | `3` |
-| `--min-edges` | Minimum strongest edges retained per module | `5` |
-
-Target identifiers use the first three underscore-separated fields of the
-original target names, consistent with the network edge identifiers.
-
-### Stage 3 output
-
-The output CSV contains four columns:
-
-| Column | Description |
-|---|---|
-| `module_id` | 0-based cluster/module identifier |
-| `target_name` | Gene or target identifier |
-| `role` | `core` or `peripheral` |
-| `strong_weight_sum` | Sum of absolute weights for incident strong edges |
-````

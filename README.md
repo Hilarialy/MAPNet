@@ -14,32 +14,6 @@ core/peripheral roles to genes within network modules:
    assigns each gene a `core` or `peripheral` role using a Gaussian mixture
    model selected by BIC.
 
-
-## Requirements
-
-- Python 3.8.13 (tested environment)
-- Java, for running ClusterONE
-- ClusterONE `cluster_one-1.0.jar`
-- GeneHancer 5.22 GFF
-
-Tested Python dependencies:
-
-The pinned package versions are:
-
-```text
-anndata==0.8.0
-numpy==1.23.4
-pandas==1.5.1
-polars==1.8.2
-scanpy==1.9.1
-scikit-learn==1.3.1
-tqdm==4.63.0
-networkx==3.1
-scipy==1.10.1
-statsmodels==0.13.4
-natsort==8.2.0
-```
-
 ## Stage 1: Build gene network modules
 
 `run_cluster.py` takes a normalized bulk `.h5ad` file and runs the complete
@@ -140,19 +114,26 @@ The retained modules in `*_rmco_cluster.txt` are used for downstream module
 annotation and for constructing the cluster annotation CSV required by
 Stage 3.
 
+
+
+
 ## Stage 3: Assign core/peripheral roles
 
 `module_core_peripheral_role.py` requires two inputs:
 
-- a cluster annotation CSV with `cluster` and comma-separated `target` columns
+- a `*_rmco_cluster.txt` file containing one module per line, with target
+  identifiers separated by tabs and no header row
 - a network edge file with four tab-separated columns:
   `source`, `target`, `correlation`, and `p_value`
+
+Module IDs are assigned from the 0-based line numbers in the cluster file,
+consistent with the `cluster` identifiers in `*_go_unified.csv`.
 
 ```bash
 python module_core_peripheral_role.py \
   --cell rpe1 \
-  --cluster-file annotations/rpe1_go_unified.csv \
-  --edges-file results/rpe1/rpe1_spr.edges \
+  --cluster-file network/rpe1/ghancer_spr_exact_20261105/rpe1_rmco_cluster.txt \
+  --edges-file network/rpe1/rpe1_spr.edges \
   --out results/rpe1/rpe1_roles.csv
 ```
 
@@ -187,14 +168,8 @@ The output CSV contains four columns:
 
 | Column | Description |
 |---|---|
-| `module_id` | Cluster/module identifier |
+| `module_id` | 0-based cluster/module identifier |
 | `target_name` | Gene or target identifier |
 | `role` | `core` or `peripheral` |
 | `strong_weight_sum` | Sum of absolute weights for incident strong edges |
-
-## Notes
-
-- ClusterONE is an external dependency and must be downloaded separately.
-- Very large `.h5ad` and `.edges` files are not stored in the repository.
-- Pairwise correlation generation can be computationally intensive. Adjust
-  `--n_cpus` according to the available CPU and memory resources.
+````

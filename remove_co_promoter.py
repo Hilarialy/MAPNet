@@ -33,6 +33,7 @@ from tqdm import tqdm
 
 DEFAULT_GENEHANCER_GFF = "/path/to/GeneHancer_v5.22.gff"
 DEFAULT_GENE_MAPPING = "/path/to/GeneHancer_gene_to_ensembl.corrected.tsv"
+GENEHANCER_FEATURE_NAME = "Promoter"
 
 
 def parse_args():
@@ -85,20 +86,6 @@ def parse_args():
         "--gene-mapping",
         default=DEFAULT_GENE_MAPPING,
         help="Gene symbol to Ensembl mapping table (default: %(default)s).",
-    )
-    parser.add_argument(
-        "--feature-name",
-        default="Promoter",
-        help="GeneHancer feature name to select (default: %(default)s).",
-    )
-    parser.add_argument(
-        "--feature-match",
-        choices=("contains", "exact"),
-        default="contains",
-        help=(
-            "Match feature names by substring or exact equality "
-            "(default: %(default)s)."
-        ),
     )
     parser.add_argument(
         "--top-n",
@@ -165,8 +152,6 @@ def parse_args():
 def build_genehancer_overlap(
     gff_path,
     mapping_path,
-    feature_name,
-    feature_match,
     progress=True,
 ):
     """Build Ensembl ID -> GeneHancer partner IDs and ID -> symbol maps."""
@@ -185,17 +170,9 @@ def build_genehancer_overlap(
             f"{gff_path} is missing columns: {missing_text}"
         )
 
-    if feature_match == "exact":
-        selected = genehancer[genehancer["feature name"] == feature_name]
-    else:
-        selected = genehancer[
-            genehancer["feature name"].str.contains(
-                feature_name,
-                case=True,
-                na=False,
-                regex=False,
-            )
-        ]
+    selected = genehancer[
+        genehancer["feature name"] == GENEHANCER_FEATURE_NAME
+    ]
 
     adjacency = {}
     for attributes in tqdm(
@@ -810,8 +787,6 @@ def main():
     overlap, id_to_symbol = build_genehancer_overlap(
         args.genehancer_gff,
         args.gene_mapping,
-        args.feature_name,
-        args.feature_match,
         progress=progress,
     )
     name_to_id, var_names = load_bulk_metadata(
